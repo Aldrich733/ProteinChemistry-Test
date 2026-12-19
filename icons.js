@@ -1,5 +1,6 @@
 // Single, local icon set. Keep controls identifiable even without colour.
 const glyphs = {
+ slides:'<rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M12 17v4m-4 0h8M6 13l3.7-3.7 2.8 2.7 4.4-4.4"/>',
  home:'<path d="M3 10.5 12 3l9 7.5v8.8a1.7 1.7 0 0 1-1.7 1.7H15v-7H9v7H4.7A1.7 1.7 0 0 1 3 19.3z"/>',
  book:'<path d="M12 6C9.3 4 5.8 3.3 2 4.4v15c3.5-1.1 7.6-.5 10 1.3 2.4-1.8 6.5-2.4 10-1.3v-15C18.2 3.3 14.7 4 12 6v14.7"/>',
  library:'<rect x="3" y="3" width="4" height="18" rx="1.2"/><path d="M10.5 3v18m3-16.5 4.6-1.1 3.7 16.5-4.6 1.1z"/>',
