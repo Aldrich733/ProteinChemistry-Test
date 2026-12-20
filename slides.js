@@ -319,6 +319,8 @@ function relatedSlides(c,mode){
   if(mode==='sWrong')body+=route('wrong','wrong','全部错题本')
  }
  if(mode==='sLinks'){
+  const related=lessonsHere[0]||L.get(qs[0]?.lesson);
+  body+=related?filmLink(related,from,'相关视频讲解'):route(filmPath(id)+'/resume/'+from,'video','本册视频讲解');
   body+=route('slides','slides','全部课件');
   body+=route('book/'+id+'/mind','layers','本册思维导图');
   for(const ref of page.related||[]){

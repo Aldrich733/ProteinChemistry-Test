@@ -10,7 +10,7 @@ const plain=s=>s.replace(/<[^>]*>/g,'').replaceAll('&amp;','&').replaceAll('&lt;
 const pad=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date();return [d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')};
 const KEY='pc-study.1';
-const fresh=()=>({last:'',perBook:{},slides:cleanSlides(),read:{},stars:[],stats:{},days:{},font:18,view:'',session:null,result:null});
+const fresh=()=>({last:'',perBook:{},slides:cleanSlides(),videos:cleanVideos(),read:{},stars:[],stats:{},days:{},font:18,view:'',session:null,result:null});
 let state=fresh(), storageOK=true, inline=null, term='', setup=null, lastRoute='', wrongBook='', timer;
 const parseRoute=()=>location.hash.replace(/^#\/?/,'').split('/');
 const href=r=>'#/'+r;
@@ -25,6 +25,7 @@ function validRound(s){
 try{
  Object.assign(state,JSON.parse(localStorage.getItem(KEY)||'{}'));
  state.slides=cleanSlides(state.slides);
+ state.videos=cleanVideos(state.videos);
  if(!validRound(state.session))state.session=null;
  if(!validRound(state.result))state.result=null;
 }catch{storageOK=false}
@@ -65,7 +66,7 @@ function packDialog(failed=false){
  let msg=ready?'已载好 142 张课件原图。断网后也能在当前页面看讲义和刷题。':'预载插图约需 51 MB 流量。预载完成后，断网也能看图和刷题。';
  if(failed)msg='部分插图未能载入。请检查网络连接，再继续预载。';
  modal(ready?'可以离线复习了':'离线复习',`<p>${msg}</p>
- <p class="hint">请保留当前页面。刷新、关闭或系统回收页面后，需要重新联网。课件阅读和打开 PDF 需要网络连接。</p>
+ <p class="hint">请保留当前页面。刷新、关闭或系统回收页面后，需要重新联网。视频、课件阅读和 PDF 需要网络连接。</p>
  <div class="actions">${ready?button('dismiss','知道了','primary'):loading?'<span id="packStatus">'+packText()+'</span>':button('preload',failed?'继续预载':'预载全部插图','primary')}</div>`,'pack-modal')
 }
 async function preload(){
@@ -96,7 +97,7 @@ async function preload(){
  else announce(packReady()?'全部插图已预载，请保留当前页面':'部分图片未载入，请检查网络后重试')
 }
 const chevron=()=>icon('right',17);
-const tabData=[['home','home','首页'],['library','book','讲义'],['practice','pen','刷题'],['wrong','wrong','错题本'],['slides','slides','课件阅读']];
+const tabData=[['home','home','首页'],['library','book','讲义'],['practice','pen','刷题'],['wrong','wrong','错题本'],['slides','slides','课件阅读'],['videos','video','视频讲解']];
 const localLink=(path,label,cls='')=>`<a href="${href(path)}" class="${cls}">${label}</a>`;
 const button=(act,label,cls='',attrs='')=>`<button type="button" class="${cls}" data-act="${act}" ${attrs}>${label}</button>`;
 const tool=(act,label,ic,active=false)=>button(act,icon(ic,22,active),'tool'+(active?' picked':''),`aria-label="${label}" title="${label}"`);
@@ -138,6 +139,7 @@ function home(){
  ${localLink('read/'+l.id,(started?'继续阅读':'开始阅读')+icon('arrow',19),'primary pill')}</div>
  </section>
  ${resumeBanner()}
+ ${continueVideo()}
  <div class="quick-row">
  ${quick('practice/single','layers','按课件刷题','blue','选择课件，逐章练习')}
  ${quick('practice/mix','shuffle','混合刷题','violet','跨课件随机抽题')}
@@ -188,7 +190,7 @@ function toc(b,mode='toc'){
  <section class="chapter theme-${b.id}"><div><small>${chapterName(b)} · 已读 ${n}/${b.lessons.length} 节</small>
  <h1>${b.id==='01'?'<span>蛋白质化学基础</span><span>与分离纯化</span>':b.title}</h1><div class="actions">${localLink('read/'+l.id,state.perBook[b.id]?'继续阅读':'开始阅读','primary')}${localLink('practice/single/'+b.id,'刷本册题','secondary')}</div></div>
  <img src="${art(b)}" alt=""></section>
- <div class="original-access">${sourceLink(b.id,slideEntry(b.id).page,'阅读原始课件','book')}<span>${slideCount(b.id)} 页</span></div>
+ <div class="original-access">${sourceLink(b.id,slideEntry(b.id).page,'阅读原始课件','book')}${localLink(filmPath(b.id)+'/resume/book/'+b.id,icon('video',18)+'视频讲解','sub-link')}</div>
  ${segment([['toc','讲义目录'],['guide','复习提纲'],['mind','思维导图']].map(([type,t])=>['book/'+b.id+'/'+type,t,type===mode]))}
  ${content}<div class="end-row">${pdfLink(b)}<span>${b.pages} 页，含练习与解析</span></div></div>`
 }
@@ -205,18 +207,18 @@ function figure(keys,title='课件原图'){
  }).join('')}</div>`
 }
 function reader(l,origin){
- const b=B.get(l.book),inTest=origin==='quiz'&&state.session,from=origin==='slides'&&guideBack(),ret=inTest?'quiz':from||'book/'+l.book;
+ const b=B.get(l.book),inTest=origin==='quiz'&&state.session,from=origin==='slides'&&guideBack(),film=origin==='videos'&&parseRoute()[3]===b.id,ret=inTest?'quiz':film?filmPath(b.id):from||'book/'+l.book;
  if(!inTest){state.perBook[b.id]=l.id;state.last=l.id;save()}
  const i=l.page-3,prev=b.lessons[i-1],next=b.lessons[i+1];
  const id=l.id;
  if(inline?.id!==id)inline={id,order:permutation(Q.get(id))};
  const linkToEnd=next?'下一节':'完成本册';
  return `<div class="reader" data-large="${state.font>20}" style="--reading:${state.font}px">
- <div class="reading-top"><div class="rt-inner">${back(ret,inTest?'返回答题':from?'返回课件':chapterName(b))}<span>${i+1} / ${b.lessons.length}</span>
+ <div class="reading-top"><div class="rt-inner">${back(ret,inTest?'返回答题':film?'返回视频':from?'返回课件':chapterName(b))}<span>${i+1} / ${b.lessons.length}</span>
  <div class="tools">${tool('font','调整字号','font')}${starButton(l)}</div></div>${chart(i+1,b.lessons.length)}</div>
  <article class="paper">
  <h1>${l.title}</h1>
- ${sourceLink(l.book,sourcePages(l)[0],'原课件第 '+l.source.replaceAll('-','–')+' 页','read/'+l.id+(inTest?'/quiz':''),'sub-link guide-source')}
+ <div class="v-sources">${sourceLink(l.book,sourcePages(l)[0],'原课件第 '+l.source.replaceAll('-','–')+' 页','read/'+l.id+(inTest?'/quiz':''),'sub-link guide-source')}${filmLink(l,'read/'+l.id+(inTest?'/quiz':''))}</div>
  ${figure(l.fig,l.title)}
  <section class="part"><h2><i>1</i>概念</h2><p>${l.lead}</p></section>
  <section class="part"><h2><i>2</i>复习要点</h2>
@@ -281,7 +283,7 @@ function practice(mode,book){
  return `<div class="narrow page setup"><div class="head-row"><h1>刷题</h1>${localLink('wrong','错题本'+chevron(),'sub-link')}</div>
  ${resumeBanner()}
  ${segment([['practice/single',icon('layers',19)+'按课件刷题',!mix],['practice/mix',icon('shuffle',19)+'混合刷题',mix]])}
- <section>${subTitle(mix?'选择课件':'选择一份课件',mix?button('allbooks',ids.length===books.length?'取消全选':'全选','sub-link'):'')}
+ <section>${subTitle(mix?'选择课件':'选择一份课件',mix?button('allbooks',ids.length===books.length?'取消全选':'全选','sub-link'):localLink(filmPath(ids[0]),icon('video',18)+'本册视频','sub-link'))}
  <div class="panel pick-books">${books.map(b=>{
  const done=b.questions.filter(q=>state.stats[q.id]).length;
  const checked=ids.includes(b.id);
@@ -341,7 +343,7 @@ function quiz(){
  <div class="question panel"><div class="q-type">课件 ${q.book}<i></i>${q.kind}<i></i>${q.options.length?'单选':'自评'}<span>${q.origin}</span></div>
  <h1>${q.prompt}</h1>${figure(q.fig,'题图')}
  <div id="quiz-answer">${answerArea(q,a,'quiz')}</div>
- ${questionSource(q,'quiz')}</div>
+ ${questionSource(q,'quiz')}${filmLink(L.get(q.lesson),'quiz')}</div>
  <div class="bottom-tools"><div>${button('prevq',icon('left',18)+'上一题','text-btn',s.pos?'':'disabled')}
  ${button('nextq',(end?'查看结果':'下一题')+icon(end?'check':'right',18),'primary',s.answers[id]?'':'disabled')}</div></div></div>`
 }
@@ -388,7 +390,7 @@ function results(){
  return `<div class="narrow page">${back('home','首页')}
  <div class="summary panel"><span class="app-ic blue">${icon('done',29)}</span><h1>本轮练习完成</h1>
  <p>答对 <b>${n} / ${s.ids.length}</b> 题，正确率 <b>${pct(n,s.ids.length)}%</b></p>
- <div class="actions">${returnSlide(s)?localLink(returnSlide(s),'返回课件','secondary'):''}${missed.length?button('retry','重练错题 · '+missed.length+' 题','primary'):''}${localLink('practice/mix','再练一组',missed.length?'secondary':'primary')}</div></div>
+ <div class="actions">${videoRoute(s)?localLink(videoRoute(s),'返回视频','secondary'):''}${returnSlide(s)?localLink(returnSlide(s),'返回课件','secondary'):''}${missed.length?button('retry','重练错题 · '+missed.length+' 题','primary'):''}${localLink('practice/mix','再练一组',missed.length?'secondary':'primary')}</div></div>
  ${subTitle('本轮回顾')+reviewList(s.ids.map(k=>Q.get(k)),s)}</div>`
 }
 function reviewList(qs,s){
@@ -398,6 +400,7 @@ function reviewList(qs,s){
  ${figure(q.fig,'题图')}${a&&!a.right&&a.pick!=null?'<p>你的选择　'+q.options[a.pick]+'</p>':''}
  <p>${q.answer}</p><div class="end-row">${localLink('read/'+q.lesson,icon('book',17)+l.title,'sub-link')}
  ${questionSource(q,(s?'result/':'wrong/')+q.id)}
+ ${filmLink(l,(s?'result/':'wrong/')+q.id)}
  ${s?'':button('remove:'+q.id,'移出错题本','sub-link')}</div></details>`
  }).join('')}</div>`
 }
@@ -415,7 +418,7 @@ function stats(){
  ${subTitle('复习进度')}<div class="panel stats">
  <div>讲义 <b>${readCount()} / ${lessons.length} 节</b></div>${chart(readCount(),lessons.length)}
  <div>做过的题 <b>${n} / ${questions.length} 题</b></div>${chart(n,questions.length)}
- ${slideStats()}
+ ${slideStats()}${watchStats()}
  </div>
  <div class="panel records">${localLink('saved',icon('mark',19)+'我的收藏'+chevron())}
  ${localLink('wrong',icon('wrong',19)+'错题本'+chevron())}
@@ -447,7 +450,7 @@ function changeFont(n){
  modal('正文字号',`<div class="font-line">${button('smaller',icon('minus'),'secondary','aria-label="减小字号"')}<b style="font-size:${state.font}px">肽键 · ${state.font}</b>${button('bigger',icon('plus'),'secondary','aria-label="增大字号"')}</div>`)
 }
 function backup(){
- const out={version:1,slides:state.slides,read:lessons.filter(l=>state.read[l.id]).map(l=>l.id),stars:state.stars,stats:state.stats,last:state.last,days:state.days};
+ const out={version:1,videos:state.videos,slides:state.slides,read:lessons.filter(l=>state.read[l.id]).map(l=>l.id),stars:state.stars,stats:state.stats,last:state.last,days:state.days};
  const url=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));
  const a=document.createElement('a');a.download='蛋白质化学-'+today()+'.json';a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)
 }
@@ -456,6 +459,7 @@ function importData(raw){
  if(data.version!==1||!Array.isArray(data.read)||!Array.isArray(data.stars)||typeof data.stats!=='object')throw Error();
  const out=fresh(),count=x=>Number.isSafeInteger(x)&&x>=0?x:0;
  out.slides=cleanSlides(data.slides);
+ out.videos=cleanVideos(data.videos);
  out.stars=Array.from(new Set(data.stars.filter(id=>L.has(id))));
  for(let id of data.read)if(L.has(id))out.read[id]=true;
  if(L.has(data.last)){out.last=data.last;out.perBook[L.get(data.last).book]=data.last}
@@ -467,22 +471,23 @@ function importData(raw){
    if(/^\d{4}-\d\d-\d\d$/.test(date)&&Array.isArray(d.read))out.days[date]={read:d.read.filter(id=>L.has(id)),attempts:count(d.attempts),hits:Math.min(count(d.attempts),count(d.hits))}
  }
  previous=out;
- modal('恢复学习记录？',`<p>备份含 ${readCountFrom(out)} 节已读、${slideTotals(out.slides).views} 页课件、${Object.keys(out.stats).length} 道已答题。恢复会覆盖此设备当前的学习记录，并结束当前练习。</p><div class="actions">${button('dismiss','取消','secondary')+button('restore','确认恢复','primary')}</div>`)
+ modal('恢复学习记录？',`<p>备份含 ${readCountFrom(out)} 节已读、${slideTotals(out.slides).views} 页课件、视频观看时长 ${filmTime(Math.round(totalSeen(out.videos)))}、${Object.keys(out.stats).length} 道已答题。恢复会覆盖此设备当前的学习记录，并结束当前练习。</p><div class="actions">${button('dismiss','取消','secondary')+button('restore','确认恢复','primary')}</div>`)
 }
 const readCountFrom=s=>Object.keys(s.read).length;
 function render(keep=false){
  const [p,a,b]=parseRoute(),name=p||'home';
  activeSlides?.destroy();
+ activeVideo?.destroy();
  const scroll=window.scrollY;
  if(dialog.open)dismiss();
  if(!keep){
   setup=null;
-  if(!['slides','read'].includes(name))inline=null;
+  if(!['slides','read','videos'].includes(name))inline=null;
   if(name!=='wrong')wrongBook='';
   else if(a==='book'&&B.has(b))wrongBook=b;
   else if(Q.has(a))wrongBook=Q.get(a).book
  }
- const screens={home,library,slides:()=>B.has(a)?slideReader(a,b):slideShelf(),stats,saved,search:searchPage,book:()=>B.has(a)?toc(B.get(a),b):library(),
+ const screens={home,library,videos:()=>videoScreen(a,b),slides:()=>B.has(a)?slideReader(a,b):slideShelf(),stats,saved,search:searchPage,book:()=>B.has(a)?toc(B.get(a),b):library(),
  read:()=>L.has(a)?reader(L.get(a),b):library(),practice:()=>practice(a,b),wrong,quiz,result:results};
  let view=Object.hasOwn(screens,name)?name:'home';
  if(view==='read'&&!L.has(a))view='library';
@@ -494,12 +499,13 @@ function render(keep=false){
  if(!keep){window.scrollTo(0,0);if(view==='search')$('#find').focus({preventScroll:true})}
  else window.scrollTo(0,scroll);
  if(view==='slides'&&B.has(a))mountSlides();
+ if(view==='videos')mountVideo();
  restoreDetails(view,a);
  lastRoute=view
 }
 function motion(){return matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}
 window.addEventListener('hashchange',()=>render());
-window.addEventListener('pagehide',()=>{activeSlides?.flush();save()});
+window.addEventListener('pagehide',()=>{activeVideo?.flush();activeSlides?.flush();save()});
 document.addEventListener('input',e=>{
  const el=e.target;
  if(el.id==='find'){term=el.value;$('#matches').innerHTML=matches()}
@@ -520,6 +526,7 @@ document.addEventListener('click',e=>{
  if(link&&link.hash&&link.href===location.href){e.preventDefault();window.scrollTo(0,0);return}
  const btn=e.target.closest('button[data-act]');if(!btn||btn.disabled)return;
  const [act,x,y]=btn.dataset.act.split(':');
+ if(/^v[A-Z]/.test(act)){activeVideo?.action(act,x);return}
  if(/^s[A-Z]/.test(act)){slideAction(act,x,y,e);return}
  switch(act){
   case 'layout':state.view=x;save();render(true);break;
@@ -550,7 +557,7 @@ document.addEventListener('click',e=>{
   case 'short':start(draw(questions,5),'混合刷题');break;
   case 'resume':dismiss();go('quiz');break;
   case 'replace':dismiss();start(pending.ids,pending.label,true,pending.from);break;
-  case 'exit':go(returnSlide(state.session)||'home');announce('练习进度已保存');break;
+  case 'exit':go(videoRoute(state.session)||returnSlide(state.session)||'home');announce('练习进度已保存');break;
   case 'choose':case 'rate':case 'reveal':questionAct(x,y,act);break;
   case 'prevq':shiftQuestion(-1);break;
   case 'nextq':shiftQuestion(1);break;
@@ -560,7 +567,7 @@ document.addEventListener('click',e=>{
   case 'remove':state.stats[x].wrong=false;save();render(true);announce('已移出错题本');break;
   case 'pack':packDialog();break;
   case 'preload':preload();break;
-  case 'transfer':modal('备份与恢复',`<p>可迁移课件浏览记录、已读小节、收藏、答题和错题记录。正在做的题组和草稿只留在此设备。</p><div class="actions">${button('export','导出备份','primary')}<label class="secondary">导入备份<input id="import" type="file" accept=".json,application/json" hidden></label></div>`);break;
+  case 'transfer':modal('备份与恢复',`<p>可迁移视频观看进度、课件浏览记录、已读小节、收藏、答题和错题记录。正在做的题组和草稿只留在此设备。</p><div class="actions">${button('export','导出备份','primary')}<label class="secondary">导入备份<input id="import" type="file" accept=".json,application/json" hidden></label></div>`);break;
   case 'export':backup();break;
   case 'restore':state=previous;previous=null;save();render();announce('已恢复学习记录');break;
  }
